@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f7f4">
+<link rel="manifest" href="manifest.webmanifest">
+<title>My Vocab</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202124;background:#f7f7f4}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 16px calc(78px + env(safe-area-inset-bottom));max-width:760px;margin-inline:auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:20px 2px 12px}
+h1{font-size:27px;margin:0;letter-spacing:-.7px}small,.muted{color:#73777d}.panel{background:white;border:1px solid #e7e7e2;border-radius:18px;padding:16px;margin:12px 0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#fff;border:1px solid #e7e7e2;border-radius:16px;padding:14px}.stat strong{display:block;font-size:28px;margin-top:4px}
+button,input,textarea,select{font:inherit}button{border:0;border-radius:12px;padding:12px 15px;background:#202124;color:white;font-weight:650;cursor:pointer}button.secondary{background:#f0f1ee;color:#252525}button.ghost{background:transparent;color:#444;border:1px solid #ddd}button:disabled{opacity:.35}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e5e5e1;display:flex;justify-content:center;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:5}
+.tabs button{background:transparent;color:#65686c;flex:1;max-width:180px;padding:9px 4px;font-size:12px}.tabs button.active{background:#edf3ee;color:#176b43}
+.view{display:none}.view.active{display:block}
+.card{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:26px}
+.word{font-size:34px;font-weight:750;overflow-wrap:anywhere}.meaning{font-size:24px;font-weight:700;color:#176b43}.detail{line-height:1.65;text-align:left;width:100%;white-space:pre-wrap}
+input,textarea,select{width:100%;border:1px solid #ddd;border-radius:11px;padding:12px;background:#fff;margin:5px 0 12px}
+label{font-size:13px;font-weight:650}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.progress{height:7px;background:#eceeea;border-radius:10px;overflow:hidden}.progress span{display:block;height:100%;background:#238553}
+.worditem{padding:13px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:12px}.worditem:last-child{border:0}.pill{font-size:11px;background:#eef2ee;border-radius:20px;padding:4px 8px;color:#43614e}
+.hidden{display:none!important}.notice{font-size:12px;line-height:1.55;color:#70757a}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1;min-width:90px}
+h2{font-size:18px;margin:4px 0 12px}.sectionhead{display:flex;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<header><div><h1>My Vocab</h1><small>自分専用の英単語帳</small></div><span class="pill">β版</span></header>
+
+<section id="home" class="view active">
+ <div class="stats">
+  <div class="stat"><small>登録単語</small><strong id="total">0</strong><small>語</small></div>
+  <div class="stat"><small>今日の復習</small><strong id="due">0</strong><small>語</small></div>
+ </div>
+ <div class="panel">
+  <div class="sectionhead"><h2>今日の学習</h2><span class="pill" id="homeStatus">準備OK</span></div>
+  <div class="progress"><span id="homeProgress" style="width:0%"></span></div>
+  <p class="muted" id="progressText">今日の復習単語はありません。</p>
+  <button style="width:100%" onclick="startQuiz()">学習を始める</button>
+ </div>
+ <div class="panel">
+  <h2>学習のルール</h2>
+  <p class="notice">正解・曖昧・忘れたの評価に応じて、次の復習日を自動調整します。出題方向は英語→日本語、日本語→英語のランダムです。</p>
+ </div>
+ <div class="panel">
+  <h2>ChatGPTから追加</h2>
+  <p class="notice">下の「追加」から解説内容を登録できます。ChatGPT連携APIは、公開サーバーを設定した後に接続できます。</p>
+  <button class="secondary" style="width:100%" onclick="showTab('add')">単語を追加する</button>
+ </div>
+</section>
+
+<section id="study" class="view">
+ <div class="sectionhead"><h2>単語テスト</h2><span class="muted" id="quizCount"></span></div>
+ <div class="panel card">
+  <small id="direction">英語 → 日本語</small>
+  <div class="word" id="question">学習を始めよう</div>
+  <div id="answer" class="hidden" style="width:100%">
+   <div class="meaning" id="answerMeaning"></div>
+   <div class="detail" id="answerDetail"></div>
+   <p class="notice" id="answerExample"></p>
+  </div>
+  <button id="revealBtn" onclick="revealAnswer()">答えを見る</button>
+ </div>
+ <div id="rating" class="actions hidden">
+  <button class="secondary" onclick="rate('again')">忘れた</button>
+  <button class="secondary" onclick="rate('hard')">曖昧</button>
+  <button onclick="rate('good')">覚えた</button>
+ </div>
+ <p class="notice" id="studyNote">答えを思い出してから「答えを見る」を押してね。</p>
+</section>
+
+<section id="words" class="view">
+ <div class="sectionhead"><h2>単語一覧</h2><span class="muted" id="wordCount"></span></div>
+ <input id="search" placeholder="単語を検索" oninput="renderWords()">
+ <div class="panel" id="wordList"></div>
+</section>
+
+<section id="add" class="view">
+ <h2>単語を追加</h2>
+ <div class="panel">
+  <label>英単語・熟語</label><input id="fWord" placeholder="例：precious">
+  <label>意味</label><input id="fMeaning" placeholder="例：貴重な・大切な">
+  <label>語源・分解・イメージ</label><textarea id="fDetail" rows="3" placeholder="単語の成り立ちや意味のイメージ"></textarea>
+  <label>例文</label><textarea id="fExample" rows="2" placeholder="例文と日本語訳"></textarea>
+  <button style="width:100%" onclick="addWord()">単語帳に保存</button>
+ </div>
+ <div class="panel">
+  <h2>ChatGPT用の一括登録</h2>
+  <p class="notice">ChatGPTに「My Vocab用JSONで出力して」と頼み、ここに貼り付けると複数語をまとめて追加できます。</p>
+  <textarea id="jsonInput" rows="5" placeholder='[{"word":"precious","meaning":"貴重な","detail":"...","example":"..."}]'></textarea>
+  <button class="secondary" style="width:100%" onclick="importJSON()">JSONから追加</button>
+ </div>
+</section>
+
+<section id="settings" class="view">
+ <h2>データ・設定</h2>
+ <div class="panel">
+  <h2>バックアップ</h2>
+  <p class="notice">単語データはこの端末のブラウザ内に保存されます。機種変更やブラウザ変更の前にバックアップしてください。</p>
+  <div class="row"><button class="secondary" onclick="exportData()">データを書き出す</button><button class="secondary" onclick="document.getElementById('fileInput').click()">読み込む</button></div>
+  <input id="fileInput" type="file" accept="application/json" class="hidden" onchange="loadFile(event)">
+ </div>
+ <div class="panel">
+  <h2>復習間隔</h2>
+  <p class="notice">初回登録は翌日。覚えた場合は 3日 → 7日 → 14日 → 30日を目安に延長。曖昧なら1日、忘れたら当日〜翌日に再出題します。実際の記憶を保証するものではなく、調整可能な目安です。</p>
+ </div>
+ <div class="panel">
+  <h2>ChatGPTとの完全自動連携</h2>
+  <p class="notice">この版はJSON経由の追加に対応しています。会話からワンタップ・自動登録するには、インターネット上のAPIサーバーとChatGPT側のActions設定が別途必要です。APIの接続先や認証情報は未設定です。</p>
+ </div>
+ <button class="ghost" style="width:100%" onclick="if(confirm('すべての単語データを削除しますか？')){localStorage.removeItem(KEY);words=[];renderAll()}">全データを削除</button>
+</section>
+
+<nav class="tabs">
+ <button class="active" data-tab="home" onclick="showTab('home')">⌂<br>ホーム</button>
+ <button data-tab="study" onclick="showTab('study')">▣<br>学習</button>
+ <button data-tab="words" onclick="showTab('words')">☷<br>単語一覧</button>
+ <button data-tab="add" onclick="showTab('add')">＋<br>追加</button>
+ <button data-tab="settings" onclick="showTab('settings')">⚙<br>設定</button>
+</nav>
+<script>
+const KEY='my-vocab-v1';
+const seed=[
+{word:'compromise',meaning:'妥協する・妥協',detail:'双方が互いに譲り合うこと。語源はラテン語の「互いに約束する」に由来。',example:'We need to compromise.',level:0},
+{word:'catch / caught',meaning:'捕まえる・受け取る・聞き取る',detail:'caught は catch の過去形・過去分詞。動いているものを捕まえて取り込むイメージ。',example:'I caught the ball.',level:0},
+{word:'part of',meaning:'〜の一部',detail:'part＝部分、of＝〜の。全体の中に含まれる一部分。',example:'Music is part of my life.',level:0},
+{word:'opposite',meaning:'反対の・正反対の・向かい側の',detail:'向かい合って置かれたもの、という語源的イメージ。',example:'We have opposite opinions.',level:0},
+{word:'means',meaning:'手段・方法／〜を意味する',detail:'名詞 means＝手段・方法。動詞 mean の三人称単数形 means＝意味する。',example:'This sign means danger.',level:0},
+{word:'for instance',meaning:'例えば',detail:'instance＝例・実例。具体例を挙げるときに使う表現。for example とほぼ同じ。',example:'For instance, you can read books.',level:0},
+{word:'refrain',meaning:'控える・慎む',detail:'refrain from doing＝〜することを控える。',example:'Please refrain from talking.',level:0},
+{word:'instead',meaning:'代わりに',detail:'instead of A＝Aの代わりに。あるものの位置に別のものが入るイメージ。',example:'I drank tea instead of coffee.',level:0}
+];
+let words=load();
+function load(){try{let x=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(x))return x}catch(e){}return seed.map((w,i)=>({...w,id:crypto.randomUUID(),due:today(),created:Date.now()+i}))}
+function save(){localStorage.setItem(KEY,JSON.stringify(words))}
+function today(){let d=new Date();d.setHours(0,0,0,0);return d.getTime()}
+function dueWords(){return words.filter(w=>(w.due||0)<=today())}
+function showTab(id){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='words')renderWords();if(id==='home')renderHome()}
+function renderAll(){save();renderHome();renderWords()}
+function renderHome(){let due=dueWords().length;document.getElementById('total').textContent=words.length;document.getElementById('due').textContent=due;document.getElementById('progressText').textContent=due?`今日は ${due} 語の復習があります。`:'今日の復習単語はありません。';document.getElementById('homeStatus').textContent=due?'復習あり':'準備OK';}
+function addWord(){let word=fWord.value.trim(),meaning=fMeaning.value.trim();if(!word||!meaning){alert('英単語と意味を入力してください');return}insertWords([{word,meaning,detail:fDetail.value.trim(),example:fExample.value.trim()}]);fWord.value=fMeaning.value=fDetail.value=fExample.value='';alert('単語を追加しました');showTab('words')}
+function insertWords(items){let added=0;for(const x of items){if(!x.word||!x.meaning)continue;if(words.some(w=>w.word.toLowerCase()===String(x.word).toLowerCase()))continue;words.push({id:crypto.randomUUID(),word:String(x.word),meaning:String(x.meaning),detail:String(x.detail||''),example:String(x.example||''),level:0,due:today()+86400000,created:Date.now()});added++}renderAll();return added}
+function importJSON(){try{let data=JSON.parse(jsonInput.value);if(!Array.isArray(data))data=[data];let n=insertWords(data);jsonInput.value='';alert(`${n}語を追加しました（重複・不完全なデータは除外）`)}catch(e){alert('JSONの形式を確認してください')}}
+function renderWords(){let q=(search.value||'').toLowerCase();let arr=words.filter(w=>(w.word+' '+w.meaning).toLowerCase().includes(q));wordCount.textContent=`${arr.length}語`;wordList.innerHTML=arr.map(w=>`<div class="worditem"><div><b>${esc(w.word)}</b><div class="muted" style="font-size:13px;margin-top:4px">${esc(w.meaning)}</div><small>次回：${new Date(w.due||today()).toLocaleDateString('ja-JP')}</small></div><button class="ghost" onclick="editWord('${w.id}')">編集</button></div>`).join('')||'<p class="muted">単語がありません。</p>'}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function editWord(id){let w=words.find(x=>x.id===id);let m=prompt('意味',w.meaning);if(m===null)return;let d=prompt('語源・解説',w.detail);if(d===null)return;w.meaning=m;w.detail=d;save();renderWords()}
+let queue=[],current=null,revealed=false,dir='';
+function startQuiz(){queue=dueWords().sort(()=>Math.random()-.5);if(!queue.length)queue=words.slice().sort(()=>Math.random()-.5);showTab('study');nextQuestion()}
+function nextQuestion(){revealed=false;current=queue.shift();if(!current){question.textContent='今日の学習は終了！';direction.textContent='おつかれさま';answer.classList.add('hidden');revealBtn.classList.add('hidden');rating.classList.add('hidden');studyNote.textContent='復習結果は保存されています。';quizCount.textContent='完了';renderHome();return}
+dir=Math.random()<.5?'en-jp':'jp-en';direction.textContent=dir==='en-jp'?'英語 → 日本語':'日本語 → 英語';question.textContent=dir==='en-jp'?current.word:current.meaning;answerMeaning.textContent=dir==='en-jp'?current.meaning:current.word;answerDetail.textContent=current.detail||'';answerExample.textContent=current.example||'';answer.classList.add('hidden');revealBtn.classList.remove('hidden');rating.classList.add('hidden');quizCount.textContent=`残り ${queue.length+1} 語`}
+function revealAnswer(){answer.classList.remove('hidden');revealBtn.classList.add('hidden');rating.classList.remove('hidden')}
+function rate(v){let intervals=[1,3,7,14,30,60];if(v==='good'){current.level=Math.min((current.level||0)+1,5);current.due=today()+intervals[current.level]*86400000}else if(v==='hard'){current.level=Math.max(0,(current.level||0)-1);current.due=today()+86400000}else{current.level=0;current.due=today()}save();nextQuestion()}
+function exportData(){let blob=new Blob([JSON.stringify(words,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='my-vocab-backup.json';a.click();URL.revokeObjectURL(a.href)}
+function loadFile(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x))throw 0;words=x;renderAll();alert('読み込みました')}catch(err){alert('ファイルを読み込めませんでした')}};r.readAsText(f)}
+renderAll();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
