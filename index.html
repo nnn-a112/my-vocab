@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f7f4">
+<link rel="manifest" href="manifest.webmanifest">
+<title>My Vocab</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202124;background:#f7f7f4}
+*{box-sizing:border-box}body{margin:0;padding:0 0 82px}header{padding:18px 18px 10px;background:#f7f7f4;position:sticky;top:0;z-index:2}
+h1{font-size:23px;margin:0 0 4px}h2{font-size:19px;margin:8px 0 14px}h3{font-size:16px;margin:8px 0}
+main{padding:8px 16px 24px;max-width:680px;margin:auto}.muted{color:#666;font-size:13px}.card{background:white;border:1px solid #e5e5e0;border-radius:15px;padding:16px;margin:12px 0}
+button{border:0;border-radius:11px;background:#252525;color:white;padding:12px 15px;font-size:15px;font-weight:600;cursor:pointer}
+button.secondary{background:#eaeae5;color:#222}button.danger{background:#a83232}button:disabled{opacity:.45}
+input,textarea{width:100%;border:1px solid #d5d5d0;border-radius:10px;padding:12px;font-size:16px;background:white;margin:5px 0 12px;color:#222}
+textarea{min-height:90px;resize:vertical}label{font-size:13px;font-weight:600;display:block;margin-top:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;justify-content:space-around;padding:8px 2px calc(8px + env(safe-area-inset-bottom));z-index:5}
+.tabs button{background:transparent;color:#555;padding:7px 4px;font-size:12px;flex:1}.tabs button.active{color:#111;font-weight:800}
+.word{padding:12px 0;border-bottom:1px solid #eee}.word:last-child{border:0}.word strong{font-size:17px}
+.pill{display:inline-block;border-radius:20px;background:#eee;padding:4px 9px;font-size:12px;margin:3px 4px 3px 0}
+.notice{background:#f0f3ff;border-radius:10px;padding:12px;font-size:13px;line-height:1.6}
+#status{font-size:13px;color:#555;white-space:pre-wrap}.hidden{display:none!important}.bigword{font-size:27px;font-weight:750;text-align:center;margin:24px 0}.answer{font-size:19px;text-align:center;margin:16px 0;white-space:pre-wrap}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<header><h1>My Vocab</h1><div class="muted">毎日の英単語トレーニング</div></header>
+<main>
+<section id="home">
+ <div class="card"><div class="muted">登録単語数</div><div style="font-size:34px;font-weight:800" id="total">0</div><div class="muted">今日の復習 <strong id="dueCount">0</strong>語</div><div style="margin-top:14px"><button onclick="startStudy()">学習を始める</button></div></div>
+ <div class="card"><h3>同期の状態</h3><div id="homeSync" class="muted">Supabase未接続</div><div class="muted" style="margin-top:8px">アカウント設定・同期は「設定」から行えます。</div></div>
+ <div class="card"><h3>学習の進め方</h3><p class="muted">英語→日本語、日本語→英語をランダムに出題します。答えを確認したら、覚え具合に合わせて評価してください。</p></div>
+</section>
+
+<section id="study" class="hidden">
+ <div class="row" style="align-items:center"><h2 style="flex:2">単語テスト</h2><button class="secondary" onclick="showTab('home')">終了</button></div>
+ <div class="card">
+  <div class="muted" id="progress"></div>
+  <div class="bigword" id="question">学習を始めてください</div>
+  <div id="answer" class="answer hidden"></div>
+  <div class="row"><button id="revealBtn" onclick="reveal()">答えを見る</button><button class="secondary" onclick="skipQuestion()">次の問題</button></div>
+  <div id="ratings" class="hidden" style="margin-top:12px"><div class="muted">今回の覚え具合は？</div><div class="row" style="margin-top:8px"><button class="secondary" onclick="rate(0)">もう一度</button><button class="secondary" onclick="rate(1)">難しい</button><button onclick="rate(2)">できた</button></div></div>
+ </div>
+</section>
+
+<section id="words" class="hidden">
+ <h2>単語一覧</h2><input id="search" placeholder="単語・意味で検索" oninput="renderWords()">
+ <div class="card" id="wordList"></div>
+</section>
+
+<section id="add" class="hidden">
+ <h2 id="addTitle">単語を追加</h2>
+ <div class="card">
+  <label>英単語・表現</label><input id="wordInput" placeholder="例：compromise">
+  <label>意味</label><input id="meaningInput" placeholder="例：妥協する・妥協">
+  <label>解説</label><textarea id="detailInput" placeholder="語源・イメージ・使い方など"></textarea>
+  <label>例文</label><textarea id="exampleInput" placeholder="例：We need to compromise."></textarea>
+  <div class="row"><button onclick="saveWord()">保存</button><button class="secondary" onclick="clearForm()">クリア</button></div>
+ </div>
+ <div class="card"><h3>JSONから追加</h3><p class="muted">バックアップなどのJSONを貼り付けて追加できます。</p><textarea id="jsonInput" placeholder='[{"word":"example","meaning":"例"}]'></textarea><button onclick="importJSON()">JSONから追加</button></div>
+</section>
+
+<section id="settings" class="hidden">
+ <h2>設定・データ同期</h2>
+ <div class="card">
+  <h3>Supabase接続設定</h3>
+  <p class="muted">SupabaseのProject URLとPublishable keyを入力します。Secret key / service_role keyは絶対に入力しないでください。</p>
+  <label>Project URL</label><input id="urlInput" placeholder="https://xxxx.supabase.co" autocapitalize="off">
+  <label>Publishable key</label><textarea id="keyInput" placeholder="sb_publishable_... " autocapitalize="off" style="min-height:70px"></textarea>
+  <button onclick="saveConfig()">接続設定を保存</button>
+  <div id="connectionStatus" class="muted" style="margin-top:8px"></div>
+ </div>
+ <div class="card">
+  <h3>アカウント</h3>
+  <p class="muted">メールアドレスで登録・ログインします。パスワードはこのアプリに保存しません。</p>
+  <label>メールアドレス</label><input id="emailInput" type="email" placeholder="メールアドレス" autocapitalize="off">
+  <label>パスワード</label><input id="passwordInput" type="password" placeholder="パスワード">
+  <div class="row"><button onclick="signUp()">新規登録</button><button class="secondary" onclick="signIn()">ログイン</button></div>
+  <div class="row" style="margin-top:8px"><button class="secondary" onclick="signOut()">ログアウト</button><button class="secondary" onclick="refreshAuth()">ログイン状態を確認</button></div>
+  <div id="authStatus" class="muted" style="margin-top:10px">未ログイン</div>
+ </div>
+ <div class="card">
+  <h3>単語データの同期</h3>
+  <p class="muted">最初は「この端末の単語をクラウドへ保存」を実行します。既存のクラウド単語は削除しません。その後、クラウドから読み込んで統合できます。</p>
+  <button onclick="pushLocal()">この端末の単語をクラウドへ保存</button>
+  <button class="secondary" style="margin-top:8px" onclick="pullCloud()">クラウドから読み込んで統合</button>
+  <div id="syncStatus" class="muted" style="margin-top:10px"></div>
+ </div>
+ <div class="card">
+  <h3>バックアップ</h3>
+  <button class="secondary" onclick="exportData()">データを書き出す</button>
+  <label>JSONファイルから復元</label><input type="file" accept=".json,application/json" onchange="loadFile(event)">
+  <p class="muted">復元・同期の前に、定期的にバックアップを保存してください。</p>
+ </div>
+ <div class="card"><h3>復習について</h3><p class="muted">評価に応じて次回の復習日を調整します。もう一度：翌日、難しい：短い間隔、できた：段階的に間隔を延ばします。</p></div>
+</section>
+<div id="status" role="status"></div>
+</main>
+<nav class="tabs">
+ <button class="active" data-tab="home" onclick="showTab('home')">ホーム</button>
+ <button data-tab="study" onclick="startStudy()">学習</button>
+ <button data-tab="words" onclick="showTab('words')">単語一覧</button>
+ <button data-tab="add" onclick="clearForm();showTab('add')">追加</button>
+ <button data-tab="settings" onclick="showTab('settings')">設定</button>
+</nav>
+<script>
+const KEY='my-vocab-v1', CONFIG='my-vocab-supabase-config';
+const seed=[
+{word:'compromise',meaning:'妥協する・妥協',detail:'双方が互いに譲り合うこと。語源はラテン語の「互いに約束する」に由来。',example:'We need to compromise.',level:1,due:1797692400000,created:1797491418353,id:'b4acda88-97f0-413a-8a3c-61123fb7a170'},
+{word:'catch / caught',meaning:'捕まえる・受け取る・聞き取る',detail:'caught は catch の過去形・過去分詞。動いているものを捕まえて取り込むイメージ。',example:'I caught the ball.',level:1,due:1797692400000,created:1797491418354,id:'1f30226d-5b0a-4aa3-b512-ea3c676038f0'},
+{word:'part of',meaning:'〜の一部',detail:'part＝部分、of＝〜の。全体の中に含まれる一部分。',example:'Music is part of my life.',level:1,due:1797692400000,created:1797491418355,id:'5b7d4f25-a676-4b13-9f2f-ba7f71dd823'},
+{word:'opposite',meaning:'反対の・正反対の・向かい側の',detail:'向かい合って置かれたもの、という語源的イメージ。',example:'We have opposite opinions.',level:0,due:1797519600000,created:1797491418356,id:'190c3f8b-292f-4544-a4b7-e7d73b1eaa45'},
+{word:'means',meaning:'手段・方法／〜を意味する',detail:'名詞 means＝手段・方法。動詞 mean の三人称単数形 means＝意味する。',example:'This sign means danger.',level:1,due:1797692400000,created:1797491418357,id:'ce917c7c-c947-481f-a580-88044d8c4f1c'},
+{word:'for instance',meaning:'例えば',detail:'instance＝例・実例。具体例を挙げるときに使う表現。for example とほぼ同じ。',example:'For instance, you can read books.',level:0,due:1797519600000,created:1797491418358,id:'d7b4252e-8cc1-46af-be9b-88acb5c2cc6e'},
+{word:'refrain',meaning:'控える・慎む',detail:'refrain from doing＝〜することを控える。',example:'Please refrain from talking.',level:0,due:1797519600000,created:1797491418359,id:'c705302b-fd13-4b40-b7b4-627c1848c06b'},
+{word:'instead',meaning:'代わりに',detail:'instead of A＝Aの代わりに。あるものの位置に別のものが入るイメージ。',example:'I drank tea instead of coffee.',level:1,due:1797692400000,created:1797491418360,id:'93eee3d9-cd8b-458c-bf52-74a60eedc38d'}
+];
+let words=loadWords(), editingId=null, quizWord=null, quizDirection='en', sb=null, currentUser=null;
+function uid(){return crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{let r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
+function loadWords(){try{const x=JSON.parse(localStorage.getItem(KEY));return Array.isArray(x)?x:seed.map(w=>({...w}))}catch(e){return seed.map(w=>({...w}))}}
+function save(){localStorage.setItem(KEY,JSON.stringify(words));renderAll()}
+function today(){const d=new Date();d.setHours(0,0,0,0);return d.getTime()}
+function dueWords(){return words.filter(w=>(w.due||0)<=Date.now())}
+function showTab(tab){document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));document.getElementById(tab).classList.remove('hidden');document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='words')renderWords();if(tab==='settings')showConfigStatus()}
+function renderAll(){document.getElementById('total').textContent=words.length;document.getElementById('dueCount').textContent=dueWords().length;document.getElementById('homeSync').textContent=currentUser?'ログイン中：'+currentUser.email:'Supabase未ログイン';}
+function renderWords(){const q=(document.getElementById('search')?.value||'').toLowerCase();const list=words.filter(w=>(w.word+' '+w.meaning).toLowerCase().includes(q));document.getElementById('wordList').innerHTML=list.length?list.map(w=>`<div class="word"><strong>${esc(w.word)}</strong><div>${esc(w.meaning)}</div><div class="muted">${esc(w.detail||'')}</div><span class="pill">習熟度 ${Number(w.level)||0}</span><button class="secondary" onclick="editWord('${w.id}')">編集</button></div>`).join(''):'単語がありません。'}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function clearForm(){editingId=null;['wordInput','meaningInput','detailInput','exampleInput'].forEach(id=>document.getElementById(id).value='');document.getElementById('addTitle').textContent='単語を追加'}
+function saveWord(){const word=document.getElementById('wordInput').value.trim(),meaning=document.getElementById('meaningInput').value.trim();if(!word||!meaning){alert('英単語と意味を入力してください。');return}const old=words.find(w=>w.id===editingId);const obj={id:editingId||uid(),word,meaning,detail:document.getElementById('detailInput').value.trim(),example:document.getElementById('exampleInput').value.trim(),level:old?.level??0,due:old?.due??Date.now(),created:old?.created??Date.now()};if(editingId)words=words.map(w=>w.id===editingId?obj:w);else words.unshift(obj);save();clearForm();showTab('words')}
+function editWord(id){const w=words.find(x=>x.id===id);if(!w)return;editingId=id;document.getElementById('wordInput').value=w.word;document.getElementById('meaningInput').value=w.meaning;document.getElementById('detailInput').value=w.detail||'';document.getElementById('exampleInput').value=w.example||'';document.getElementById('addTitle').textContent='単語を編集';showTab('add')}
+function insertWords(arr){let n=0;for(const raw of arr){if(!raw||!raw.word||!raw.meaning)continue;const w={id:raw.id||uid(),word:String(raw.word),meaning:String(raw.meaning),detail:String(raw.detail||''),example:String(raw.example||''),level:Number(raw.level)||0,due:Number(raw.due)||Date.now(),created:Number(raw.created)||Date.now()};const i=words.findIndex(x=>x.id===w.id);if(i>=0)words[i]={...words[i],...w};else words.push(w);n++}save();return n}
+function importJSON(){try{const data=JSON.parse(document.getElementById('jsonInput').value);const n=insertWords(Array.isArray(data)?data:(data.words||[]));alert(n+'語を追加・更新しました。');document.getElementById('jsonInput').value=''}catch(e){alert('JSONを読み取れませんでした。')}}
+let queue=[],qIndex=0;
+function startStudy(){queue=dueWords().sort(()=>Math.random()-.5);if(!queue.length)queue=[...words].sort(()=>Math.random()-.5);qIndex=0;showTab('study');nextQuestion()}
+function nextQuestion(){if(!queue.length){document.getElementById('question').textContent='単語がありません';return}if(qIndex>=queue.length)qIndex=0;quizWord=queue[qIndex];quizDirection=Math.random()<.5?'en':'ja';document.getElementById('progress').textContent=(qIndex+1)+' / '+queue.length;document.getElementById('question').textContent=quizDirection==='en'?quizWord.word:quizWord.meaning;document.getElementById('answer').textContent='';document.getElementById('answer').classList.add('hidden');document.getElementById('revealBtn').classList.remove('hidden');document.getElementById('ratings').classList.add('hidden')}
+function reveal(){if(!quizWord)return;document.getElementById('answer').textContent=quizDirection==='en'?quizWord.meaning:quizWord.word;document.getElementById('answer').classList.remove('hidden');document.getElementById('revealBtn').classList.add('hidden');document.getElementById('ratings').classList.remove('hidden')}
+function skipQuestion(){qIndex++;nextQuestion()}
+function rate(v){if(!quizWord)return;const intervals=[1,3,7,14,30,60];let level=Number(quizWord.level)||0;if(v===0)level=0;else if(v===1)level=Math.max(0,level);else level=Math.min(5,level+1);quizWord.level=level;const days=v===0?1:(v===1?1:intervals[level]);quizWord.due=Date.now()+days*86400000;save();qIndex++;nextQuestion()}
+function exportData(){const blob=new Blob([JSON.stringify(words,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='my-vocab-backup.json';a.click();URL.revokeObjectURL(a.href)}
+function loadFile(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);const n=insertWords(Array.isArray(x)?x:(x.words||[]));alert(n+'語を復元しました。')}catch(err){alert('JSONファイルを読み取れませんでした。')}};r.readAsText(f);e.target.value=''}
+
+function getConfig(){try{return JSON.parse(localStorage.getItem(CONFIG)||'{}')}catch(e){return {}}}
+function saveConfig(){const url=document.getElementById('urlInput').value.trim().replace(/\/$/,''),key=document.getElementById('keyInput').value.trim();if(!url.startsWith('https://')||!key){alert('Project URLとPublishable keyを確認してください。');return}localStorage.setItem(CONFIG,JSON.stringify({url,key}));initSupabase();showConfigStatus()}
+function showConfigStatus(){const c=getConfig();document.getElementById('urlInput').value=c.url||'';document.getElementById('keyInput').value=c.key||'';document.getElementById('connectionStatus').textContent=c.url&&c.key?'接続情報を保存済み':'接続情報が未設定です'}
+function initSupabase(){const c=getConfig();if(!c.url||!c.key||!window.supabase)return;try{sb=window.supabase.createClient(c.url,c.key);document.getElementById('connectionStatus').textContent='Supabaseクライアントを準備しました。'}catch(e){sb=null;document.getElementById('connectionStatus').textContent='接続設定を確認してください。'}}
+async function signUp(){if(!sb){alert('先にSupabase接続設定を保存してください。');return}const email=document.getElementById('emailInput').value.trim(),password=document.getElementById('passwordInput').value;if(!email||!password){alert('メールアドレスとパスワードを入力してください。');return}const {data,error}=await sb.auth.signUp({email,password});document.getElementById('authStatus').textContent=error?'登録エラー：'+error.message:'登録処理を受け付けました。確認メールが届いた場合は、メール内のリンクを開いてからログインしてください。';if(data.session){currentUser=data.user;renderAll()}}
+async function signIn(){if(!sb){alert('先にSupabase接続設定を保存してください。');return}const email=document.getElementById('emailInput').value.trim(),password=document.getElementById('passwordInput').value;if(!email||!password){alert('メールアドレスとパスワードを入力してください。');return}const {data,error}=await sb.auth.signInWithPassword({email,password});if(error){document.getElementById('authStatus').textContent='ログインエラー：'+error.message;return}currentUser=data.user;document.getElementById('passwordInput').value='';document.getElementById('authStatus').textContent='ログイン中：'+currentUser.email;renderAll()}
+async function signOut(){if(sb)await sb.auth.signOut();currentUser=null;document.getElementById('authStatus').textContent='ログアウトしました。';renderAll()}
+async function refreshAuth(){if(!sb){alert('接続設定を保存してください。');return}const {data,error}=await sb.auth.getUser();currentUser=data?.user||null;document.getElementById('authStatus').textContent=error?'未ログイン':currentUser?'ログイン中：'+currentUser.email:'未ログイン';renderAll()}
+async function pushLocal(){if(!sb||!currentUser){alert('Supabase接続設定を行い、ログインしてください。');return}const payload=words.map(w=>({id:w.id||uid(),user_id:currentUser.id,word:w.word,meaning:w.meaning,memo:'',detail:w.detail||'',example:w.example||'',level:Number(w.level)||0,due:Number(w.due)||Date.now(),created:Number(w.created)||Date.now()}));document.getElementById('syncStatus').textContent='クラウドへ保存中...';const {error}=await sb.from('vocabulary').upsert(payload,{onConflict:'id'});document.getElementById('syncStatus').textContent=error?'保存エラー：'+error.message:payload.length+'語をクラウドへ保存しました。';}
+async function pullCloud(){if(!sb||!currentUser){alert('Supabase接続設定を行い、ログインしてください。');return}document.getElementById('syncStatus').textContent='クラウドから読み込み中...';const {data,error}=await sb.from('vocabulary').select('*').order('created',{ascending:true});if(error){document.getElementById('syncStatus').textContent='読み込みエラー：'+error.message;return}const mapped=(data||[]).map(r=>({id:r.id,word:r.word,meaning:r.meaning,detail:r.detail||r.memo||'',example:r.example||'',level:r.level||0,due:r.due||Date.now(),created:r.created||Date.now()}));const n=insertWords(mapped);document.getElementById('syncStatus').textContent='クラウドから'+mapped.length+'語を読み込み、端末データと統合しました。';}
+initSupabase();
+if(sb){sb.auth.getUser().then(({data})=>{currentUser=data?.user||null;document.getElementById('authStatus').textContent=currentUser?'ログイン中：'+currentUser.email:'未ログイン';renderAll()});sb.auth.onAuthStateChange((_event,session)=>{currentUser=session?.user||null;renderAll()})}
+renderAll();
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
